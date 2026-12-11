@@ -11,7 +11,9 @@ import { v2 as cloudinary } from "cloudinary";
 import bcrypt from "bcrypt";
 import rateLimit from "express-rate-limit";
 import { storage, pool } from "./storage";
-import { insertUserSchema, insertScheduleSchema, insertExerciseSchema, insertCompletionSchema } from "@shared/schema";
+import { insertUserSchema, insertScheduleSchema, insertExerciseSchema, insertCompletionSchema, clientSchedules } from "@shared/schema";
+import { eq } from "drizzle-orm";
+import { db } from "./storage";
 import { z } from "zod";
 
 const BCRYPT_ROUNDS = 10;
@@ -83,6 +85,22 @@ declare module "express-session" {
 export function registerRoutes(httpServer: Server, app: Express) {
   // Trust Render's proxy
   app.set("trust proxy", 1);
+  app.disable("x-powered-by");
+
+  // Basic security headers
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (process.env.NODE_ENV === "production") {
+      res.setHeader("Strict-Transport-Security", "max-age=15552000");
+    }
+    next();
+  });
+
+  if (process.env.NODE_ENV === "production" && !useCloudinary) {
+    console.warn("WARNING: Cloudinary is not configured. Uploaded videos are saved to /tmp and will be lost on every redeploy or restart.");
+  }
 
   // HTTPS redirect
   app.use((req, res, next) => {
@@ -112,7 +130,8 @@ export function registerRoutes(httpServer: Server, app: Express) {
         tableName: "user_sessions",
         createTableIfMissing: true,
       }),
-      cookie: { secure: false, httpOnly: true, maxAge: 7 * 24 * 60 * 60 * 1000 },
+      // "auto" marks the cookie secure-only whenever the request came in over HTTPS
+      cookie: { secure: "auto", httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000 },
     })
   );
   app.use(passport.initialize());
@@ -151,12 +170,24 @@ export function registerRoutes(httpServer: Server, app: Express) {
     res.status(403).json({ error: "Coach access required" });
   };
 
+  // Coaches can open any schedule; clients only the schedules assigned to them
+  const canAccessSchedule = async (user: any, scheduleId: number) => {
+    if (user.role === "coach") return true;
+    const ids = await storage.getClientScheduleIds(user.id);
+    return ids.includes(scheduleId);
+  };
+
   // ─── SECRET COACH SETUP (one-time, protected by env secret) ────────────────
-  app.post("/api/auth/setup-coach", async (req, res) => {
+  app.post("/api/auth/setup-coach", authLimiter, async (req, res) => {
     try {
       const { name, email, password, secret } = req.body;
-      if (secret !== (process.env.COACH_SECRET || "a7medfit-coach-2026")) {
+      // No default: coach setup only works when COACH_SECRET is set in the environment
+      const coachSecret = process.env.COACH_SECRET;
+      if (!coachSecret || typeof secret !== "string" || secret !== coachSecret) {
         return res.status(403).json({ error: "Invalid secret" });
+      }
+      if (typeof name !== "string" || !name.trim() || typeof email !== "string" || !email.trim() || typeof password !== "string" || password.length < 8) {
+        return res.status(400).json({ error: "Name, email and a password of at least 8 characters are required" });
       }
       const existing = await storage.getUserByEmail(email);
       if (existing) return res.status(409).json({ error: "Email already registered" });
@@ -279,8 +310,6 @@ export function registerRoutes(httpServer: Server, app: Express) {
   app.get("/api/my-assignment", requireAuth, async (req, res) => {
     try {
       const user = (req as any).user;
-      const { db, clientSchedules } = await import("./db");
-      const { eq } = await import("drizzle-orm");
       const result = await db.select().from(clientSchedules).where(eq(clientSchedules.clientId, user.id));
       res.json(result);
     } catch (err) {
@@ -290,6 +319,7 @@ export function registerRoutes(httpServer: Server, app: Express) {
 
   app.get("/api/schedules/:id", requireAuth, async (req, res) => {
     try {
+      if (!(await canAccessSchedule(req.user, Number(req.params.id)))) return res.status(404).json({ error: "Not found" });
       const s = await storage.getScheduleById(Number(req.params.id));
       if (!s) return res.status(404).json({ error: "Not found" });
       res.json(s);
@@ -350,6 +380,7 @@ export function registerRoutes(httpServer: Server, app: Express) {
   // ─── EXERCISES ─────────────────────────────────────────────────────────────
   app.get("/api/schedules/:id/exercises", requireAuth, async (req, res) => {
     try {
+      if (!(await canAccessSchedule(req.user, Number(req.params.id)))) return res.status(404).json({ error: "Not found" });
       res.json(await storage.getExercisesBySchedule(Number(req.params.id)));
     } catch (err) {
       res.status(500).json({ error: "Failed to get exercises" });
@@ -421,7 +452,8 @@ export function registerRoutes(httpServer: Server, app: Express) {
 
   // Video streaming (local fallback only)
   app.get("/api/videos/:filename", requireAuth, (req, res) => {
-    const filePath = path.join(uploadDir, req.params.filename);
+    // basename() stops "../" tricks from reading files outside the upload folder
+    const filePath = path.join(uploadDir, path.basename(String(req.params.filename)));
     if (!fs.existsSync(filePath)) return res.status(404).json({ error: "Video not found" });
     const stat = fs.statSync(filePath);
     const range = req.headers.range;
@@ -525,7 +557,10 @@ export function registerRoutes(httpServer: Server, app: Express) {
 
   app.get("/api/schedules/:id/completions", requireAuth, async (req, res) => {
     try {
-      res.json(await storage.getCompletionsBySchedule(Number(req.params.id)));
+      const user = req.user as any;
+      if (!(await canAccessSchedule(user, Number(req.params.id)))) return res.status(404).json({ error: "Not found" });
+      const all = await storage.getCompletionsBySchedule(Number(req.params.id));
+      res.json(user.role === "coach" ? all : all.filter((c) => c.clientId === user.id));
     } catch (err) {
       res.status(500).json({ error: "Failed to get completions" });
     }
@@ -546,6 +581,7 @@ export function registerRoutes(httpServer: Server, app: Express) {
 
       const parsed = insertCompletionSchema.safeParse(body);
       if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+      if (!(await canAccessSchedule(user, parsed.data.scheduleId))) return res.status(403).json({ error: "Not your schedule" });
       res.json(await storage.createCompletion(parsed.data));
     } catch (err) {
       res.status(500).json({ error: "Failed to log completion" });
@@ -563,7 +599,10 @@ export function registerRoutes(httpServer: Server, app: Express) {
           return res.status(403).json({ error: "Not your completion" });
         }
       }
-      const body = { ...req.body };
+      // Only these fields can be edited (never clientId, exerciseId or scheduleId)
+      const editable = ["actualSets", "actualReps", "actualWeight", "setsData", "notes", "rating"];
+      const body: any = {};
+      for (const key of editable) if (req.body[key] !== undefined) body[key] = req.body[key];
       if (body.actualSets !== undefined) body.actualSets = parseInt(body.actualSets);
       if (body.actualReps !== undefined) body.actualReps = parseInt(body.actualReps);
       if (body.actualWeight !== undefined) body.actualWeight = parseFloat(body.actualWeight);
@@ -585,7 +624,6 @@ export function registerRoutes(httpServer: Server, app: Express) {
       const existing = await storage.getLibraryExercises();
       const dup = existing.find((e) => e.title.toLowerCase() === ex.title.toLowerCase());
       if (dup) return res.json({ ...dup, alreadyExists: true });
-      const { inferMuscleGroup } = await import("./muscleUtils").catch(() => ({ inferMuscleGroup: () => "Other" }));
       const libEx = await storage.createLibraryExercise({
         title: ex.title,
         description: ex.description ?? "",
@@ -799,8 +837,10 @@ export function registerRoutes(httpServer: Server, app: Express) {
   // Get cardio sessions for a schedule (coach)
   app.get("/api/schedules/:id/cardio", requireAuth, async (req, res) => {
     try {
+      const user = req.user as any;
+      if (!(await canAccessSchedule(user, Number(req.params.id)))) return res.status(404).json({ error: "Not found" });
       const sessions = await storage.getCardioBySchedule(Number(req.params.id));
-      res.json(sessions);
+      res.json(user.role === "coach" ? sessions : sessions.filter((c) => c.clientId === user.id));
     } catch (err) {
       res.status(500).json({ error: "Failed to get cardio" });
     }
@@ -819,7 +859,13 @@ export function registerRoutes(httpServer: Server, app: Express) {
   // Delete a cardio session
   app.delete("/api/cardio/:id", requireAuth, async (req, res) => {
     try {
-      await storage.deleteCardioSession(Number(req.params.id));
+      const user = req.user as any;
+      const id = Number(req.params.id);
+      if (user.role !== "coach") {
+        const mine = await storage.getCardioByClient(user.id);
+        if (!mine.find((c) => c.id === id)) return res.status(403).json({ error: "Not your cardio session" });
+      }
+      await storage.deleteCardioSession(id);
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: "Failed to delete cardio" });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRoute, Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -72,6 +72,15 @@ export default function ClientSchedule() {
     return new Date().getDay();
   };
   const [activeDay, setActiveDay] = useState(computeActiveDay);
+  // The assignment loads after the first render, so move to the right day once it arrives
+  // (only once, so we don't override a day the client picked themselves).
+  const appliedStartDate = useRef(false);
+  useEffect(() => {
+    if (!appliedStartDate.current && myAssignment?.startDate) {
+      appliedStartDate.current = true;
+      setActiveDay(computeActiveDay());
+    }
+  }, [myAssignment?.startDate]);
   const [videoEx, setVideoEx] = useState<any | null>(null);
   const [lastSessionData, setLastSessionData] = useState<SetRow[] | null>(null);
   const [cardioOpen, setCardioOpen] = useState(false);
@@ -86,13 +95,16 @@ export default function ClientSchedule() {
   const { data: completions = [] } = useQuery<any[]>({ queryKey: ["/api/completions"] });
   const { data: cardioSessions = [] } = useQuery<any[]>({ queryKey: ["/api/cardio"] });
 
+  const setCountFor = (ex: any) => {
+    const n = parseInt(ex?.sets);
+    return Number.isFinite(n) && n > 0 ? Math.min(n, 20) : 3;
+  };
+
   const openLog = async (ex: any) => {
-    // Pre-fill with coach's prescribed reps
-    setSets([
-      { reps: ex.reps ? String(ex.reps) : "", weight: "" },
-      { reps: ex.reps ? String(ex.reps) : "", weight: "" },
-      { reps: ex.reps ? String(ex.reps) : "", weight: "" },
-    ]);
+    // Pre-fill one row per set the coach prescribed (default 3), with the prescribed reps
+    setSets(
+      Array.from({ length: setCountFor(ex) }, () => ({ reps: ex.reps ? String(ex.reps) : "", weight: "" }))
+    );
     setNotes("");
     setRating("");
     setEditingCompletionId(null);
@@ -113,9 +125,9 @@ export default function ClientSchedule() {
     if (!c) return;
     const prevSets = getLastSets(ex.id);
     setSets(
-      prevSets && prevSets.length === 3
+      prevSets && prevSets.length > 0
         ? prevSets
-        : [{ reps: "", weight: "" }, { reps: "", weight: "" }, { reps: "", weight: "" }]
+        : Array.from({ length: setCountFor(ex) }, () => ({ reps: "", weight: "" }))
     );
     setNotes(c.notes || "");
     setRating(c.rating ? String(c.rating) : "");
