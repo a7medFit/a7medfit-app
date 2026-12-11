@@ -307,10 +307,11 @@ export default function CoachSchedules() {
                 onDelete={() => deleteScheduleMut.mutate(schedule.id)}
                 onAddExercise={() => setNewExerciseScheduleId(schedule.id)}
                 onAssign={() => setAssignOpen(schedule.id)}
-                deleteExercise={(exId) => deleteExerciseMut.mutate({ exerciseId: exId, scheduleId: schedule.id })}
-                editExercise={(ex) => openEditExercise(ex)}
-                playVideo={(ex) => setVideoEx(ex)}
-                saveToLibrary={(exId) => saveToLibraryMut.mutate(exId)}
+                deleteExercise={(exId: number) => deleteExerciseMut.mutate({ exerciseId: exId, scheduleId: schedule.id })}
+                editExercise={(ex: any) => openEditExercise(ex)}
+                playVideo={(ex: any) => setVideoEx(ex)}
+                saveToLibrary={(exId: number) => saveToLibraryMut.mutate(exId)}
+                onStatusChange={(status: string) => toggleStatusMut.mutate({ id: schedule.id, status })}
               />
             ))}
           </div>
@@ -681,7 +682,7 @@ function AddExerciseDialog({ scheduleId, exerciseForm, setExerciseForm, videoMod
   );
 }
 
-function ScheduleCard({ schedule, expanded, onToggle, onDelete, onAddExercise, onAssign, deleteExercise, editExercise, playVideo, saveToLibrary }: any) {
+function ScheduleCard({ schedule, expanded, onToggle, onDelete, onAddExercise, onAssign, deleteExercise, editExercise, playVideo, saveToLibrary, onStatusChange }: any) {
   const { data: exercises = [] } = useQuery<any[]>({
     queryKey: [`/api/schedules/${schedule.id}/exercises`],
     enabled: expanded,
@@ -840,7 +841,7 @@ function ScheduleCard({ schedule, expanded, onToggle, onDelete, onAddExercise, o
           <div className="shrink-0">
             <select
               value={schedule.status}
-              onChange={(e) => { e.stopPropagation(); toggleStatusMut.mutate({ id: schedule.id, status: e.target.value }); }}
+              onChange={(e) => { e.stopPropagation(); onStatusChange(e.target.value); }}
               onClick={(e) => e.stopPropagation()}
               className={`text-[11px] font-semibold px-2 py-1.5 rounded-full border cursor-pointer outline-none transition-colors ${
                 schedule.status === "active"
