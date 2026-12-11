@@ -17,6 +17,16 @@ import MuscleMap, { inferMuscleGroup } from "@/components/MuscleMap";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+// Whole days from the start date ("YYYY-MM-DD") to today, in the client's own time zone.
+// new Date("YYYY-MM-DD") would be read as UTC midnight and can land on the wrong day.
+function daysSinceStart(startDate: string) {
+  const [y, m, d] = startDate.slice(0, 10).split("-").map(Number);
+  const start = new Date(y, m - 1, d);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+}
+
 const MUSCLE_COLORS: Record<string, string> = {
   Chest: "#f97316", Back: "#3b82f6", Shoulders: "#a855f7", Biceps: "#ec4899",
   Triceps: "#14b8a6", Abs: "#f59e0b", Quadriceps: "#22c55e", Hamstrings: "#84cc16",
@@ -62,13 +72,8 @@ export default function ClientSchedule() {
   const { data: myAssignments = [] } = useQuery<any[]>({ queryKey: ["/api/my-assignment"] });
   const myAssignment = (myAssignments as any[]).find((a: any) => a.scheduleId === scheduleId);
   const computeActiveDay = () => {
-    if (myAssignment?.startDate) {
-      const start = new Date(myAssignment.startDate);
-      const today = new Date();
-      const diffDays = Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-      // diffDays % 7 gives offset within the week (0-6)
-      return ((diffDays % 7) + 7) % 7;
-    }
+    // Exercises are stored by weekday (0=Sun ... 6=Sat), so the start date only
+    // matters for "Day N" — the active tab is simply today's weekday.
     return new Date().getDay();
   };
   const [activeDay, setActiveDay] = useState(computeActiveDay);
@@ -272,9 +277,7 @@ export default function ClientSchedule() {
               <h1 className="text-xl font-bold">{schedule.title}</h1>
               {schedule.description && <p className="text-muted-foreground text-sm mt-1">{schedule.description}</p>}
               {myAssignment?.startDate && (() => {
-                const start = new Date(myAssignment.startDate);
-                const today = new Date();
-                const dayNum = Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+                const dayNum = daysSinceStart(myAssignment.startDate) + 1;
                 return dayNum > 0 ? <p className="text-xs text-primary font-medium mt-1">Day {dayNum} of your program</p> : null;
               })()}
             </div>
@@ -342,7 +345,8 @@ export default function ClientSchedule() {
             <Card>
               <CardContent className="py-12 text-center">
                 <Dumbbell className="w-8 h-8 mx-auto mb-2 text-muted-foreground/40" />
-                <p className="text-sm text-muted-foreground">No exercises for {DAYS[activeDay]}. Pick another day.</p>
+                <p className="text-sm font-medium">{DAYS[activeDay]} is a rest day</p>
+                <p className="text-xs text-muted-foreground mt-1">Rest helps your muscles recover. Tap another day to see its workout.</p>
               </CardContent>
             </Card>
           ) : (
@@ -534,7 +538,7 @@ export default function ClientSchedule() {
                 <Card className="border-blue-500/30 bg-blue-50/10 dark:bg-blue-950/10">
                   <CardContent className="p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-blue-500 uppercase tracking-wide">Weekly Cardio KPIs</span>
+                      <span className="text-xs font-bold text-blue-500 uppercase tracking-wide">This week's cardio</span>
                       <span className="text-xs text-muted-foreground">{cardioProgress}% of weekly goal</span>
                     </div>
                     {/* Progress bar */}
@@ -609,12 +613,6 @@ export default function ClientSchedule() {
             return (
               <div className="flex items-center gap-3 px-1 pb-1">
                 <MuscleMap muscleGroup={mg} size={80} />
-                <div>
-                  <span
-                    className="text-xs font-semibold px-2 py-1 rounded-full"
-                    style={{ backgroundColor: MUSCLE_COLORS[mg] + "22", color: MUSCLE_COLORS[mg] ?? "#94a3b8" }}
-                  >{mg}</span>
-                </div>
               </div>
             );
           })()}

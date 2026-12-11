@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Link } from "wouter";
+import { ChevronLeft } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -26,9 +28,9 @@ const registerSchema = z.object({
 type LoginData = z.infer<typeof loginSchema>;
 type RegisterData = z.infer<typeof registerSchema>;
 
-export default function AuthPage() {
+export default function AuthPage({ defaultTab = "login" }: { defaultTab?: "login" | "register" }) {
   const { toast } = useToast();
-  const [tab, setTab] = useState("login");
+  const [tab, setTab] = useState<string>(defaultTab);
 
   const loginForm = useForm<LoginData>({ resolver: zodResolver(loginSchema) });
   const registerForm = useForm<RegisterData>({
@@ -42,7 +44,10 @@ export default function AuthPage() {
       if (!res.ok) throw new Error((await res.json()).error || "Login failed");
       return res.json();
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] }),
+    onSuccess: () => {
+      window.location.hash = "/";
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+    },
     onError: (e: any) => toast({ title: "Login failed", description: e.message, variant: "destructive" }),
   });
 
@@ -52,7 +57,10 @@ export default function AuthPage() {
       if (!res.ok) throw new Error((await res.json()).error || "Registration failed");
       return res.json();
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] }),
+    onSuccess: () => {
+      window.location.hash = "/";
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+    },
     onError: (e: any) => toast({ title: "Registration failed", description: e.message, variant: "destructive" }),
   });
 
@@ -69,23 +77,11 @@ export default function AuthPage() {
         </div>
         <div>
           <h1 className="text-4xl font-bold text-white leading-tight mb-4">
-            Train smarter.<br/>Track everything.
+            Your gym plan,<br/>day by day.
           </h1>
           <p className="text-slate-400 text-lg leading-relaxed max-w-sm">
-            Post exercise schedules with videos, track your clients' progress, and celebrate every rep.
+            A clear workout for every training day, with sets, reps and how-to videos. Log each set and watch your progress grow.
           </p>
-          <div className="mt-10 grid grid-cols-3 gap-6">
-            {[
-              { label: "Schedules", val: "∞" },
-              { label: "Exercises tracked", val: "100%" },
-              { label: "Progress views", val: "Live" },
-            ].map((s) => (
-              <div key={s.label}>
-                <div className="text-2xl font-bold text-orange-400">{s.val}</div>
-                <div className="text-slate-500 text-sm mt-1">{s.label}</div>
-              </div>
-            ))}
-          </div>
         </div>
         <div className="text-slate-600 text-sm">© 2026 A7medFit. All rights reserved.</div>
         {/* Decorative circles */}
@@ -96,6 +92,11 @@ export default function AuthPage() {
       {/* Right panel */}
       <div className="flex-1 flex items-start justify-center p-6 pt-10 pb-20">
         <div className="w-full max-w-md">
+          <Link href="/">
+            <button type="button" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-6" data-testid="link-home">
+              <ChevronLeft className="w-4 h-4" /> Home
+            </button>
+          </Link>
           <div className="flex items-center gap-3 mb-8 lg:hidden">
             <svg width="32" height="32" viewBox="0 0 40 40" fill="none">
               <rect width="40" height="40" rx="10" fill="hsl(24,95%,53%)"/>
@@ -152,7 +153,7 @@ export default function AuthPage() {
                   <form onSubmit={registerForm.handleSubmit((d) => registerMut.mutate(d))} className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="reg-name">Full Name</Label>
-                      <Input id="reg-name" placeholder="Ahmed Al Balushi" data-testid="input-register-name" {...registerForm.register("name")} />
+                      <Input id="reg-name" placeholder="Your name" data-testid="input-register-name" {...registerForm.register("name")} />
                       {registerForm.formState.errors.name && <p className="text-destructive text-xs">{registerForm.formState.errors.name.message}</p>}
                     </div>
                     <div className="space-y-2">

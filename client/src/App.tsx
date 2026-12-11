@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
 import AuthPage from "./pages/auth";
+import LandingPage from "./pages/landing";
 import CoachDashboard from "./pages/coach/dashboard";
 import CoachSchedules from "./pages/coach/schedules";
 import CoachClients from "./pages/coach/clients";
@@ -35,7 +36,16 @@ function AppRoutes() {
   }
 
   if (!user) {
-    return <AuthPage />;
+    // Visitors who aren't signed in see the public home page; sign-in and sign-up have their own links
+    return (
+      <Router hook={useHashLocation}>
+        <Switch>
+          <Route path="/login">{() => <AuthPage defaultTab="login" />}</Route>
+          <Route path="/register">{() => <AuthPage defaultTab="register" />}</Route>
+          <Route component={LandingPage} />
+        </Switch>
+      </Router>
+    );
   }
 
   if (user.role === "coach") {

@@ -22,6 +22,12 @@
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
     --border: 220 15% 88%;
+    --card-border: 220 15% 88%;
+    --popover-border: 220 15% 88%;
+    /* Button borders (used as plain colors, not HSL triplets) */
+    --primary-border: hsl(24 95% 47%);
+    --secondary-border: hsl(220 15% 85%);
+    --destructive-border: hsl(0 84% 52%);
     --input: 220 15% 88%;
     --ring: 24 95% 53%;
     --radius: 0.5rem;
@@ -58,6 +64,8 @@
     --destructive: 0 70% 55%;
     --destructive-foreground: 0 0% 100%;
     --border: 222 40% 18%;
+    --card-border: 222 40% 18%;
+    --popover-border: 222 40% 18%;
     --input: 222 40% 16%;
     --ring: 24 95% 55%;
     --sidebar-background: 222 47% 6%;

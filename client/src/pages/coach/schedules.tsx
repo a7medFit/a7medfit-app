@@ -684,8 +684,8 @@ function AddExerciseDialog({ scheduleId, exerciseForm, setExerciseForm, videoMod
 
 function ScheduleCard({ schedule, expanded, onToggle, onDelete, onAddExercise, onAssign, deleteExercise, editExercise, playVideo, saveToLibrary, onStatusChange }: any) {
   const { data: exercises = [] } = useQuery<any[]>({
+    // Always loaded so the collapsed card shows the real exercise count
     queryKey: [`/api/schedules/${schedule.id}/exercises`],
-    enabled: expanded,
   });
   const { data: assignments = [] } = useQuery<any[]>({
     queryKey: [`/api/schedules/${schedule.id}/clients`],
