@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LayoutDashboard, Calendar, Users, TrendingUp, LogOut, Menu, X, Dumbbell, BookOpen } from "lucide-react";
+import { LayoutDashboard, Calendar, Users, TrendingUp, LogOut, Menu, X, BookOpen } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -158,7 +158,10 @@ export default function Layout({ children, role }: LayoutProps) {
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
           <div className="flex items-center gap-2">
-            <Dumbbell className="w-5 h-5 text-primary" />
+            <svg width="24" height="24" viewBox="0 0 40 40" fill="none" aria-label="A7medFit logo">
+              <rect width="40" height="40" rx="10" fill="hsl(24,95%,53%)"/>
+              <path d="M12 20h4l3-7 4 14 3-7h4" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
             <span className="font-bold text-base">A7medFit</span>
           </div>
         </header>
